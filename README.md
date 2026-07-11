@@ -1,287 +1,189 @@
-# ASL Translator (Raspberry Pi)
+# Real-Time ASL Sign Language Translator
 
-A real-time **American Sign Language (ASL) Translator** built using **OpenCV** and **TensorFlow Lite**, optimized for Raspberry Pi. The system detects hand signs from a webcam feed, predicts ASL alphabets using a trained `.tflite` model, and gradually builds words and sentences.
+> An offline, edge-deployed system that translates American Sign Language (ASL) fingerspelling into text and speech in real time — running entirely on a Raspberry Pi 4 with no GPU or internet connection required.
 
-## Features
+**Patent Disclosure Pending — April 2026**
 
-* Real-time ASL alphabet recognition
-* TensorFlow Lite inference for fast execution on Raspberry Pi
-* Live webcam feed with prediction overlay
-* Automatic word and sentence formation
-* Confirmation mechanism to reduce false predictions
-* Delete and space gesture support
-* Threshold visualization window for hand segmentation
-* FPS monitoring
-* Lightweight implementation without requiring full TensorFlow
+---
+
+## Demo
+
+> _Add a GIF or screenshot here — even a 5-second screen recording goes a long way._
+> `![Demo GIF](assets/demo.gif)`
+
+---
+
+## Overview
+
+This project makes ASL fingerspelling accessible in environments where connectivity and cost are barriers — hospitals, schools, and public-service counters. It recognises **29 gesture classes** (A–Z + 3 control gestures) and converts them to text and speech, all on hardware costing under ₹5,000 (~USD 60).
+
+| Metric | Value |
+|---|---|
+| Gesture classes | 29 (A–Z + SPACE, DELETE, NOTHING) |
+| Validation accuracy | ~98% |
+| Inference speed | 15–20 fps |
+| Hardware | Raspberry Pi 4 + webcam |
+| Hardware cost | < ₹5,000 (~USD 60) |
+| Internet required | No |
+| GPU required | No |
+
+---
+
+## How It Works
+
+```
+Webcam feed
+    └── MediaPipe Hands → 21 landmarks (x, y, z)
+            └── Wrist-relative normalisation → 63 features
+                    └── CLAHE preprocessing (LAB colour space)
+                            └── Random Forest classifier (200 trees)
+                                    └── 45-frame confidence gate (60% threshold)
+                                            └── Text output + gTTS offline speech
+```
+
+### Key design decisions
+
+**CLAHE preprocessing in LAB colour space**
+Converts frames to LAB before applying Contrast Limited Adaptive Histogram Equalisation. This makes predictions robust to background clutter, lighting variation, and skin tone diversity — a critical requirement for real-world deployment.
+
+**Wrist-relative landmark normalisation**
+MediaPipe returns 21 hand landmarks (63 x/y/z values). Normalising relative to the wrist removes positional variance — the model learns gesture shape, not hand position in frame.
+
+**Domain gap fix via weighted sampling**
+The base dataset used studio-captured images. Real webcam footage looks different. Custom webcam-captured samples were added and weighted 3× during training to bridge this gap, lifting real-world accuracy significantly.
+
+**45-frame confidence gate**
+A gesture is only registered when the model outputs ≥60% confidence for 45 consecutive frames. This suppresses false positives caused by hand tremor and transition frames between gestures.
+
+**Offline TTS**
+Audio is pre-cached using gTTS and played via pygame — no network call at inference time, eliminating cloud latency entirely.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Hand tracking | MediaPipe Hands |
+| Image processing | OpenCV, CLAHE (LAB colour space) |
+| Classification | scikit-learn — Random Forest (200 trees) |
+| Text-to-speech | gTTS (pre-cached) + pygame |
+| Hardware | Raspberry Pi 4, Pi Camera Module / USB webcam |
+| OS | Raspberry Pi OS (embedded Linux) |
+| Language | Python 3 |
+
+---
+
+## Dataset
+
+- **87,000 images** total across 29 classes
+- Studio-captured base dataset
+- Custom webcam-captured images (weighted 3× in training) to close the studio-to-real-world domain gap
+- Preprocessing: CLAHE in LAB colour space, wrist-relative landmark normalisation
+
+---
+
+## Installation
+
+### Requirements
+
+- Raspberry Pi 4 (2GB RAM minimum recommended)
+- USB webcam or Pi Camera Module
+- Python 3.7+
+
+### Setup
+
+```bash
+# Clone the repo
+git clone https://github.com/sunejasourabh121/Sign_language_translator.git
+cd Sign_language_translator
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Run the translator
+python main.py
+```
+
+### Dependencies
+
+```
+mediapipe
+opencv-python
+scikit-learn
+gtts
+pygame
+numpy
+```
+
+> Add a `requirements.txt` to the repo with the above — makes setup one command.
 
 ---
 
 ## Project Structure
 
 ```
-.
-├── asl_model.tflite          # Trained TensorFlow Lite model
-├── class_labels.json         # Label mapping file
-├── main.py                   # Main application
+Sign_language_translator/
+├── main.py               # Entry point — runs the real-time translator
+├── model/
+│   ├── train.py          # Model training script
+│   └── classifier.pkl    # Saved Random Forest model
+├── data/
+│   └── collect.py        # Data collection script (webcam)
+├── utils/
+│   ├── preprocessing.py  # CLAHE + landmark normalisation
+│   └── tts_cache/        # Pre-cached gTTS audio files
+├── requirements.txt
 └── README.md
 ```
 
----
-
-## Requirements
-
-Install the required dependencies:
-
-```bash
-pip install opencv-python numpy
-```
-
-For Raspberry Pi (recommended):
-
-```bash
-pip install tflite-runtime
-```
-
-If TensorFlow Lite runtime is unavailable:
-
-```bash
-pip install tensorflow
-```
+> Update this tree to match your actual file structure.
 
 ---
 
-## Model Files
+## Results
 
-### `asl_model.tflite`
+| Class split | Accuracy |
+|---|---|
+| Validation | ~98% |
+| Real-world (webcam) | Testing ongoing |
 
-Contains the trained ASL classification model.
-
-### `class_labels.json`
-
-Maps class names to their corresponding indices.
-
-Example:
-
-```json
-{
-  "A": 0,
-  "B": 1,
-  "C": 2,
-  "nothing": 27,
-  "space": 28,
-  "del": 29
-}
-```
+Confusion matrix and per-class accuracy plots — _add if available._
 
 ---
 
-## How It Works
+## Real-World Impact
 
-### 1. Capture Frame
+India has approximately **18 million deaf and hard-of-hearing people**. Most assistive communication tools require smartphones, internet connectivity, or expensive hardware — making them inaccessible in rural hospitals, government counters, and underfunded schools.
 
-The webcam captures frames continuously and flips them horizontally for a mirror view.
-
-### 2. Region of Interest (ROI)
-
-A fixed box is placed in the top-right corner where the user performs hand gestures.
-
-```
-+----------------------+
-|                      |
-|        ROI           |
-|                      |
-+----------------------+
-```
+This system runs on a ₹5,000 device with no ongoing costs, no connectivity dependency, and no cloud vendor lock-in.
 
 ---
 
-### 3. Image Preprocessing
+## Team
 
-The hand region undergoes:
+Built by a team of 3 as part of a research project at **Symbiosis Institute of Technology, Pune**.
 
-* Grayscale conversion
-* Gaussian blur
-* Adaptive thresholding
-* Morphological opening
+- **Sourabh Suneja** — [LinkedIn](https://www.linkedin.com/in/sunejasourabh) · [GitHub](https://github.com/sunejasourabh121)
 
-This helps isolate the hand from the background.
+> Add your teammates here if they're okay with it.
 
 ---
 
-### 4. TensorFlow Lite Inference
+## Patent
 
-The ROI is:
-
-1. Resized to 128×128
-2. Converted from BGR to RGB
-3. Normalized to [0,1]
-4. Passed into the TensorFlow Lite model
-
-The model outputs probabilities for all classes, and the class with the highest confidence is selected.
-
----
-
-### 5. Letter Confirmation
-
-To prevent accidental predictions, a sign must remain stable for multiple frames.
-
-```
-Detected Sign
-      ↓
-Same Prediction?
-      ↓
-Count Frames
-      ↓
-Reached Threshold?
-      ↓
-Accept Letter
-```
-
-By default:
-
-```python
-CONFIRM_FRAMES = 50
-```
-
----
-
-### 6. Word and Sentence Formation
-
-Special classes are used:
-
-| Gesture | Function                  |
-| ------- | ------------------------- |
-| nothing | Space between words       |
-| space   | Space between words       |
-| del     | Delete previous character |
-
-Example:
-
-```
-Signs:
-H → E → L → L → O → nothing → W → O → R → L → D
-
-Output:
-HELLO WORLD
-```
-
----
-
-## Running the Application
-
-Start the program:
-
-```bash
-python main.py
-```
-
-Press:
-
-```text
-q
-```
-
-to quit the application.
-
----
-
-## User Interface
-
-The application displays:
-
-* Live webcam feed
-* ROI box
-* Predicted sign and confidence
-* Current word
-* Current sentence
-* FPS counter
-* Confirmation progress bar
-* Threshold view window
-
-Example:
-
-```
-Sign : A (98%)
-Word : HELLO
-Sent : HOW ARE YOU
-FPS : 23.4
-```
-
----
-
-## Configuration
-
-Modify these parameters according to your requirements:
-
-```python
-MODEL_PATH  = "asl_model.tflite"
-LABELS_PATH = "class_labels.json"
-IMG_SIZE    = 128
-CONF_THRESH = 0.6
-CONFIRM_FRAMES = 50
-BLANK_CLASS = "nothing"
-```
-
-### Confidence Threshold
-
-```python
-CONF_THRESH = 0.6
-```
-
-Minimum confidence required for displaying predictions.
-
-### Confirmation Frames
-
-```python
-CONFIRM_FRAMES = 50
-```
-
-Number of consecutive frames needed before accepting a sign.
-
----
-
-## Future Improvements
-
-* MediaPipe hand tracking
-* Dynamic gesture recognition
-* Text-to-speech conversion
-* Sentence correction using NLP
-* Word prediction and autocomplete
-* Support for complete sign language vocabularies
-* GUI dashboard
-* Mobile deployment
-
----
-
-## Technologies Used
-
-* Python
-* OpenCV
-* NumPy
-* TensorFlow Lite
-* Raspberry Pi
-* Computer Vision
-
----
-
-## Applications
-
-* Communication aid for deaf and mute individuals
-* Human-computer interaction
-* Educational tools for learning ASL
-* Assistive technology systems
-* Real-time gesture-based interfaces
-
----
-
-## Controls
-
-| Key | Action           |
-| --- | ---------------- |
-| q   | Quit application |
+A patent disclosure for this work was filed in **April 2026** and is currently pending.
 
 ---
 
 ## License
 
-This project is open-source and available under the MIT License.
+This project is currently unlicensed pending patent proceedings. Contact [sunejasourabh121@gmail.com](mailto:sunejasourabh121@gmail.com) for enquiries.
+
+---
+
+## Acknowledgements
+
+- [MediaPipe](https://github.com/google/mediapipe) — Google's hand landmark detection framework
+- [scikit-learn](https://scikit-learn.org/) — Random Forest implementation
+- [gTTS](https://github.com/pndurette/gTTS) — Google Text-to-Speech Python library
