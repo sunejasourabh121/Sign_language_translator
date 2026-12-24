@@ -1,0 +1,3 @@
+# Large model and data files are stored with Git LFS
+*.pkl filter=lfs diff=lfs merge=lfs -text
+train/landmarks.csv filter=lfs diff=lfs merge=lfs -text

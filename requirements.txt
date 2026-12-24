@@ -1,0 +1,15 @@
+# Python 3.11 (used on the Raspberry Pi via Miniforge/conda)
+
+# --- Core: camera, hand tracking, classifier ---
+mediapipe==0.10.9
+opencv-python
+numpy
+scikit-learn==1.7.2
+
+# --- Building the dataset and retraining ---
+pandas
+
+# --- System packages (not installable with pip) ---
+# Piper text-to-speech: release 2023.11.14-2 (piper_linux_aarch64.tar.gz)
+#   plus the en_US-lessac-medium voice (.onnx and .onnx.json)
+# alsa-utils (provides aplay):                 sudo apt install alsa-utils
